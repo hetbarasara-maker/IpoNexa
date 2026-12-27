@@ -1,29 +1,40 @@
-const Ipo = require('../models/Ipo');
+const ipoGuruService = require('../services/ipoGuruService');
 
 /**
  * GET /api/ipos
+ * Strictly sourced from IPO Guru API (IPOGURU_API_KEY).
  * Supports filtering by status, category (Mainboard/SME), and search query.
  */
 exports.getIpos = async (req, res) => {
   try {
     const { status, category, search } = req.query;
-    const filter = {};
+    const isListedRequest = status && String(status).toLowerCase() === 'listed';
+
+    const { ipos: allIpos, plan, cached } = isListedRequest
+      ? await ipoGuruService.getListedIpos()
+      : await ipoGuruService.getAllIpos();
+
+    let ipos = allIpos;
 
     if (status && status !== 'All') {
-      filter.status = status;
+      ipos = ipos.filter((i) => i.status.toLowerCase() === String(status).toLowerCase());
     }
     if (category && category !== 'All') {
-      filter.category = category;
+      ipos = ipos.filter((i) => i.category.toLowerCase() === String(category).toLowerCase());
     }
     if (search && search.trim()) {
-      const regex = new RegExp(search.trim(), 'i');
-      filter.$or = [{ companyName: regex }, { sector: regex }, { symbol: regex }];
+      const q = search.trim().toLowerCase();
+      ipos = ipos.filter(
+        (i) =>
+          (i.companyName || '').toLowerCase().includes(q) ||
+          (i.sector || '').toLowerCase().includes(q) ||
+          (i.symbol || '').toLowerCase().includes(q)
+      );
     }
 
-    const ipos = await Ipo.find(filter).sort({ createdAt: -1 });
-    res.json({ count: ipos.length, ipos });
+    res.json({ count: ipos.length, ipos, source: 'ipoguru', plan, cached });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(error.statusCode || 500).json({ message: error.message });
   }
 };
 
@@ -33,7 +44,7 @@ exports.getIpos = async (req, res) => {
  */
 exports.getDashboardSummary = async (req, res) => {
   try {
-    const allIpos = await Ipo.find({});
+    const { ipos: allIpos, plan, cached } = await ipoGuruService.getAllIpos();
 
     const openIpos = allIpos.filter((i) => i.status === 'Open');
     const upcomingIpos = allIpos.filter((i) => i.status === 'Upcoming');
@@ -80,9 +91,12 @@ exports.getDashboardSummary = async (req, res) => {
           ? Math.round((positiveListings / listedIpos.length) * 100)
           : 0,
       },
+      source: 'ipoguru',
+      plan,
+      cached,
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(error.statusCode || 500).json({ message: error.message });
   }
 };
 
@@ -91,50 +105,37 @@ exports.getDashboardSummary = async (req, res) => {
  */
 exports.getIpoBySlug = async (req, res) => {
   try {
-    const ipo = await Ipo.findOne({ slug: req.params.slug });
+    const ipo = await ipoGuruService.getIpoBySlug(req.params.slug);
     if (!ipo) {
       return res.status(404).json({ message: 'IPO not found' });
     }
-    res.json({ ipo });
+    res.json({ ipo, source: 'ipoguru' });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(error.statusCode || 500).json({ message: error.message });
   }
 };
 
 /**
- * POST /api/ipos (Admin)
+ * POST /api/ipos (Disabled — read-only live IPO Guru API source)
  */
 exports.createIpo = async (req, res) => {
-  try {
-    const ipo = await Ipo.create(req.body);
-    res.status(201).json({ ipo });
-  } catch (error) {
-    res.status(400).json({ message: error.message });
-  }
+  res.status(405).json({
+    message: 'IPO data is read-only and sourced exclusively from the IPO Guru API.',
+  });
 };
 
 /**
- * PUT /api/ipos/:id (Admin)
+ * PUT /api/ipos/:id (Disabled — read-only live IPO Guru API source)
  */
 exports.updateIpo = async (req, res) => {
-  try {
-    const ipo = await Ipo.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
-      runValidators: true,
-    });
-    if (!ipo) {
-      return res.status(404).json({ message: 'IPO not found' });
-    }
-    res.json({ ipo });
-  } catch (error) {
-    res.status(400).json({ message: error.message });
-  }
+  res.status(405).json({
+    message: 'IPO data is read-only and sourced exclusively from the IPO Guru API.',
+  });
 };
 
 /**
  * POST /api/ipos/allotment/check
- * Returns registrar details, official allotment portal link, and simulated status check
- * (since live registrar portals require direct user interaction/CAPTCHA on the registrar site).
+ * Returns registrar details and official allotment portal link from IPO Guru data.
  */
 exports.checkAllotment = async (req, res) => {
   try {
@@ -143,15 +144,12 @@ exports.checkAllotment = async (req, res) => {
       return res.status(400).json({ message: 'IPO and PAN/Application/DP ID are required' });
     }
 
-    const ipo = await Ipo.findOne({ slug });
+    const ipo = await ipoGuruService.getIpoBySlug(slug);
     if (!ipo) {
       return res.status(404).json({ message: 'Selected IPO not found' });
     }
 
     const normalizedId = identifier.trim().toUpperCase();
-    // Deterministic demo result based on identifier hash so the user can test allotment UI
-    const charSum = normalizedId.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-    const isAllotted = ipo.allotment.isAllotmentOut ? charSum % 2 === 0 : null;
 
     res.json({
       companyName: ipo.companyName,
@@ -159,13 +157,8 @@ exports.checkAllotment = async (req, res) => {
       searchBy: searchBy || 'PAN',
       identifier: normalizedId,
       isAllotmentOut: ipo.allotment.isAllotmentOut,
-      status:
-        isAllotted === null
-          ? 'PENDING'
-          : isAllotted
-            ? 'ALLOTTED'
-            : 'NOT_ALLOTTED',
-      sharesAllotted: isAllotted ? ipo.lotSize : 0,
+      status: ipo.allotment.isAllotmentOut ? 'CHECK_OFFICIAL_PORTAL' : 'PENDING',
+      sharesAllotted: 0,
       registrar: {
         name: ipo.allotment.registrarName,
         email: ipo.allotment.registrarEmail,
@@ -173,10 +166,10 @@ exports.checkAllotment = async (req, res) => {
         officialStatusUrl: ipo.allotment.officialStatusUrl,
       },
       note: ipo.allotment.isAllotmentOut
-        ? 'Demo preview generated. Always verify final allotment on the official registrar portal link below.'
+        ? 'Please verify your allotment directly on the official registrar portal link below.'
         : `Allotment for ${ipo.companyName} is scheduled for ${ipo.dates.allotmentDate}.`,
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(error.statusCode || 500).json({ message: error.message });
   }
 };

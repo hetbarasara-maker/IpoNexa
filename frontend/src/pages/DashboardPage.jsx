@@ -31,6 +31,7 @@ import BookmarkBorderIcon from '@mui/icons-material/BookmarkBorder';
 import { useNavigate } from 'react-router-dom';
 import { ipoApi } from '../services/api';
 import { CategoryChip, GainChip, StatusChip } from '../components/StatusChips';
+import CompanyLogo from '../components/CompanyLogo';
 import { useAuth } from '../context/AuthContext';
 
 export default function DashboardPage() {
@@ -388,12 +389,6 @@ export default function DashboardPage() {
                   </TableRow>
                 ) : (
                   ipos.map((ipo) => {
-                    const initials = ipo.companyName
-                      .split(' ')
-                      .slice(0, 2)
-                      .map((w) => w[0])
-                      .join('')
-                      .toUpperCase();
                     const subTotal = ipo.subscription?.total || 0;
 
                     return (
@@ -408,24 +403,12 @@ export default function DashboardPage() {
                       >
                         <TableCell>
                           <Stack direction="row" spacing={1.5} alignItems="center">
-                            <Box
-                              sx={{
-                                width: 36,
-                                height: 36,
-                                borderRadius: 1.5,
-                                backgroundColor: '#161D14',
-                                border: '1px solid #263123',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                fontSize: 12,
-                                fontWeight: 700,
-                                color: '#7EFF00',
-                                fontFamily: "'Space Grotesk', sans-serif",
-                              }}
-                            >
-                              {initials}
-                            </Box>
+                            <CompanyLogo
+                              name={ipo.companyName}
+                              logoUrl={ipo.logoUrl}
+                              size={36}
+                              fontSize={12}
+                            />
                             <Box>
                               <Typography variant="subtitle2" fontWeight={700}>
                                 {ipo.companyName}

@@ -32,6 +32,7 @@ import {
 import { useNavigate, useParams } from 'react-router-dom';
 import { ipoApi } from '../services/api';
 import { CategoryChip, GainChip, StatusChip } from '../components/StatusChips';
+import CompanyLogo from '../components/CompanyLogo';
 
 export default function IpoDetailPage() {
   const { slug } = useParams();
@@ -42,6 +43,7 @@ export default function IpoDetailPage() {
 
   useEffect(() => {
     setLoading(true);
+    setError('');
     ipoApi
       .getBySlug(slug)
       .then((res) => setIpo(res.ipo))
@@ -61,19 +63,18 @@ export default function IpoDetailPage() {
     return <Alert severity="error">{error || 'IPO not found'}</Alert>;
   }
 
-  const initials = ipo.companyName
-    .split(' ')
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join('')
-    .toUpperCase();
+  const dates = ipo.dates || {};
+  const gmp = ipo.gmp || {};
+  const subscription = ipo.subscription || {};
+  const allotment = ipo.allotment || {};
+  const priceBand = ipo.priceBand || {};
 
   const timeline = [
-    { label: 'Issue Opens', date: ipo.dates.openDate },
-    { label: 'Issue Closes', date: ipo.dates.closeDate },
-    { label: 'Allotment', date: ipo.dates.allotmentDate },
-    { label: 'Refunds / Credit', date: ipo.dates.refundDate || ipo.dates.creditDate },
-    { label: 'Listing Date', date: ipo.dates.listingDate },
+    { label: 'Issue Opens', date: dates.openDate },
+    { label: 'Issue Closes', date: dates.closeDate },
+    { label: 'Allotment', date: dates.allotmentDate },
+    { label: 'Refunds / Credit', date: dates.refundDate || dates.creditDate },
+    { label: 'Listing Date', date: dates.listingDate },
   ];
 
   return (
@@ -90,28 +91,19 @@ export default function IpoDetailPage() {
           spacing={2.5}
         >
           <Stack direction="row" spacing={2} alignItems="center">
-            <Box
-              sx={{
-                width: 56,
-                height: 56,
-                borderRadius: 2,
-                backgroundColor: '#7EFF00',
-                color: '#070907',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontFamily: "'Space Grotesk', sans-serif",
-                fontWeight: 700,
-                fontSize: 20,
-              }}
-            >
-              {initials}
-            </Box>
+            <CompanyLogo
+              name={ipo.companyName}
+              logoUrl={ipo.logoUrl}
+              size={56}
+              fontSize={20}
+              borderRadius={2}
+              variant="accent"
+            />
             <Box>
               <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" mb={0.8}>
                 <CategoryChip category={ipo.category} />
                 <StatusChip status={ipo.status} />
-                <GainChip value={ipo.gmp.estimatedGainPercent} suffix="% Est. GMP" />
+                <GainChip value={gmp.estimatedGainPercent || 0} suffix="% Est. GMP" />
               </Stack>
               <Typography variant="h4">{ipo.companyName}</Typography>
               <Typography variant="body2" color="text.secondary" mt={0.3}>
@@ -124,7 +116,7 @@ export default function IpoDetailPage() {
             variant="contained"
             size="large"
             endIcon={<OpenInNewIcon />}
-            href={ipo.allotment.officialStatusUrl}
+            href={allotment.officialStatusUrl || 'https://www.ipoguru.in/'}
             target="_blank"
             rel="noreferrer"
           >
@@ -136,21 +128,21 @@ export default function IpoDetailPage() {
       <Card sx={{ mb: 3, overflow: 'hidden' }}>
         <Grid container>
           {[
-            { label: 'PRICE BAND', value: `₹${ipo.priceBand.min}–₹${ipo.priceBand.max}`, sub: 'Per Equity Share' },
+            { label: 'PRICE BAND', value: `₹${priceBand.min || 0}–₹${priceBand.max || 0}`, sub: 'Per Equity Share' },
             {
               label: 'LOT SIZE / MIN INV.',
-              value: `${ipo.lotSize} Shares`,
-              sub: `Min ₹${ipo.minInvestment.toLocaleString('en-IN')}`,
+              value: `${ipo.lotSize || 0} Shares`,
+              sub: `Min ₹${(ipo.minInvestment || 0).toLocaleString('en-IN')}`,
             },
             {
               label: 'ISSUE SIZE',
-              value: `₹${ipo.issueSizeCr.toLocaleString('en-IN')} Cr`,
+              value: `₹${(ipo.issueSizeCr || 0).toLocaleString('en-IN')} Cr`,
               sub: `Fresh ₹${ipo.freshIssueCr || 0} • OFS ₹${ipo.ofsCr || 0}`,
             },
             {
               label: 'LATEST GMP',
-              value: `₹${ipo.gmp.latest}`,
-              sub: `Est. Listing ₹${ipo.gmp.expectedListingPrice}`,
+              value: `₹${gmp.latest || 0}`,
+              sub: `Est. Listing ₹${gmp.expectedListingPrice || 0}`,
               accent: true,
             },
           ].map((item, idx) => (
@@ -237,37 +229,43 @@ export default function IpoDetailPage() {
                 GMP Trend History (₹)
               </Typography>
               <Typography variant="caption" color="text.secondary" display="block" mb={2}>
-                Updated: {ipo.gmp.lastUpdated}
+                Updated: {gmp.lastUpdated || 'TBA'}
               </Typography>
-              <Box sx={{ height: 250 }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={ipo.gmp.history || []}>
-                    <defs>
-                      <linearGradient id="nexaGmpGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#7EFF00" stopOpacity={0.35} />
-                        <stop offset="95%" stopColor="#7EFF00" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1F261D" />
-                    <XAxis dataKey="date" stroke="#768471" fontSize={12} />
-                    <YAxis stroke="#768471" fontSize={12} tickFormatter={(v) => `₹${v}`} />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#0E120D',
-                        border: '1px solid #293326',
-                        borderRadius: 8,
-                      }}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="gmp"
-                      name="GMP (₹)"
-                      stroke="#7EFF00"
-                      strokeWidth={2.5}
-                      fill="url(#nexaGmpGrad)"
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
+              <Box sx={{ height: 250, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                {gmp.history && gmp.history.length > 0 ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={gmp.history}>
+                      <defs>
+                        <linearGradient id="nexaGmpGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#7EFF00" stopOpacity={0.35} />
+                          <stop offset="95%" stopColor="#7EFF00" stopOpacity={0} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#1F261D" />
+                      <XAxis dataKey="date" stroke="#768471" fontSize={12} />
+                      <YAxis stroke="#768471" fontSize={12} tickFormatter={(v) => `₹${v}`} />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#0E120D',
+                          border: '1px solid #293326',
+                          borderRadius: 8,
+                        }}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="gmp"
+                        name="GMP (₹)"
+                        stroke="#7EFF00"
+                        strokeWidth={2.5}
+                        fill="url(#nexaGmpGrad)"
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <Typography variant="body2" color="text.secondary">
+                    Latest GMP: ₹{gmp.latest || 0} (historical trend not provided by API yet)
+                  </Typography>
+                )}
               </Box>
             </CardContent>
           </Card>
@@ -280,16 +278,16 @@ export default function IpoDetailPage() {
                 Subscription Breakdown (x)
               </Typography>
               <Typography variant="caption" color="text.secondary" display="block" mb={2}>
-                Total Demand: {ipo.subscription.total}x
+                Total Demand: {subscription.total || 0}x
               </Typography>
               <Box sx={{ height: 250 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={[
-                      { name: 'QIB', value: ipo.subscription.qib },
-                      { name: 'NII', value: ipo.subscription.nii },
-                      { name: 'Retail', value: ipo.subscription.retail },
-                      { name: 'Total', value: ipo.subscription.total },
+                      { name: 'QIB', value: subscription.qib || 0 },
+                      { name: 'NII', value: subscription.nii || 0 },
+                      { name: 'Retail', value: subscription.retail || 0 },
+                      { name: 'Total', value: subscription.total || 0 },
                     ]}
                   >
                     <CartesianGrid strokeDasharray="3 3" stroke="#1F261D" />
@@ -326,12 +324,21 @@ export default function IpoDetailPage() {
                 Key Objectives
               </Typography>
               <List dense>
-                {(ipo.objectives || []).map((obj, idx) => (
-                  <ListItem key={idx} disableGutters sx={{ gap: 1.2 }}>
-                    <CheckCircleOutlineIcon sx={{ color: '#7EFF00', fontSize: 18 }} />
-                    <ListItemText primary={obj} primaryTypographyProps={{ variant: 'body2' }} />
+                {ipo.objectives && ipo.objectives.length > 0 ? (
+                  ipo.objectives.map((obj, idx) => (
+                    <ListItem key={idx} disableGutters sx={{ gap: 1.2 }}>
+                      <CheckCircleOutlineIcon sx={{ color: '#7EFF00', fontSize: 18 }} />
+                      <ListItemText primary={obj} primaryTypographyProps={{ variant: 'body2' }} />
+                    </ListItem>
+                  ))
+                ) : (
+                  <ListItem disableGutters>
+                    <ListItemText
+                      primary="Detailed objectives are not available for this IPO from the API yet."
+                      primaryTypographyProps={{ variant: 'body2', color: 'text.secondary' }}
+                    />
                   </ListItem>
-                ))}
+                )}
               </List>
             </CardContent>
           </Card>
@@ -349,7 +356,7 @@ export default function IpoDetailPage() {
                   ['Net Profit (PAT)', `₹${ipo.financials?.patCr || 0} Cr`],
                   ['ROE / P/E Ratio', `${ipo.financials?.roePercent || 0}% / ${ipo.financials?.peRatio || 0}x`],
                   ['Lead Managers', (ipo.leadManagers || []).join(', ') || 'TBA'],
-                  ['Registrar', ipo.allotment.registrarName],
+                  ['Registrar', allotment.registrarName || 'Official Registrar'],
                 ].map(([k, v]) => (
                   <Stack
                     direction="row"

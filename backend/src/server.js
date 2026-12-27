@@ -18,7 +18,13 @@ app.use(
 app.use(express.json());
 
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', service: 'IpoNexa API', timestamp: new Date().toISOString() });
+  res.json({
+    status: 'ok',
+    service: 'IpoNexa API',
+    dataSource: 'ipoguru',
+    ipoguruConfigured: Boolean(process.env.IPOGURU_API_KEY),
+    timestamp: new Date().toISOString(),
+  });
 });
 
 app.use('/api/auth', authRoutes);
