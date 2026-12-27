@@ -45,7 +45,7 @@ ipo-nexa/
 
 ### 2. Backend Setup & Seed Data
 ```powershell
-cd "d:\project work\ipo-pulse\backend"
+cd "d:\project work\ipo-nexa\backend"
 copy .env.example .env
 npm install
 npm run seed
@@ -56,7 +56,7 @@ npm run dev
 
 ### 3. Frontend Setup
 ```powershell
-cd "d:\project work\ipo-pulse\frontend"
+cd "d:\project work\ipo-nexa\frontend"
 copy .env.example .env
 npm install
 npm run dev
