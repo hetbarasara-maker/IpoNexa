@@ -11,7 +11,10 @@ const connectDB = async () => {
     console.log(`MongoDB connected: ${conn.connection.host}/${conn.connection.name}`);
   } catch (error) {
     console.error(`MongoDB connection error: ${error.message}`);
-    if (!process.env.VERCEL) {
+    const isHosted = Boolean(
+      process.env.VERCEL || process.env.RENDER || process.env.NODE_ENV === 'production'
+    );
+    if (!isHosted) {
       process.exit(1);
     }
   }
